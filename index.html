@@ -2,84 +2,163 @@
 <html lang="en">
   <head>
     <meta charset="utf-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <meta name="description" content="Train yourself to identify bird calls of New Zealand."/>
-    <meta name="keywords" content="birds, bird calls, training, new zealand birds"/>
-    <meta name="twitter:card" content="summary"></meta>
+    <meta name="keywords" content="birds, bird calls, training, new zealand birds, kiwi, ruru, kiwi call count"/>
+    <meta name="theme-color" content="#0f1d24"/>
+    <meta name="twitter:card" content="summary"/>
     <meta property="og:title" content="Bird Call Trainer"/>
-    <meta property="og:description" content="Train yourself to identify bird calls of New Zealand." />
-    <!-- <meta property="og:image" content="https://birdsoundsci.netlify.app/images/twitter-card.png" /> -->
-    <!-- <meta http-equiv="Content-Security-Policy" content="frame-ancestors 'none';default-src 'self' 'unsafe-eval'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' birdsoundsci.netlify.app;"> -->
+    <meta property="og:description" content="Train yourself to identify bird calls of New Zealand."/>
     <link rel="icon" href="favicon.png">
-    <!-- <link rel="stylesheet" href="libraries/bootstrap-4.3.1-dist/css/bootstrap.min.css" type="text/css"> -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Gloria+Hallelujah&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles/main.css" type="text/css">
+    <link rel="stylesheet" href="styles/main.css">
     <title>NZ Bird Call Trainer</title>
+    <!-- deferred scripts run in order; Alpine must come last so the models exist when it starts -->
+    <script defer src="scripts/howler.js"></script>
     <script defer src="scripts/soundconfig.js"></script>
+    <script defer src="scripts/birdcalltrainer.js"></script>
     <script defer src="scripts/alpine.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   </head>
   <body>
-    <div class="page-container text-center" x-data="pageModel">
-      <div class="external-links-container">
-        <a href="https://github.com/kelvinperrie/birdcalltrainer" target="_blank"><img class="github-link" src="images/GitHub-Mark-32px.png" alt="github icon" title="see the source on Github" /></a>
-      </div>
-      <header>
-        <h1>Bird Call Trainer</h1>
-        Use this site to learn how to tell apart different NZ bird calls.
-      </header>
-      Select the bird calls you want to learn to tell apart:
-      <div class="flex justify-center space-x-4 items-stretch ">
-        <template x-for="item in availableBirdSounds" :key="item.label">
-          <span x-init="item.init()" class="available-sound border-solid border-4 border-gray-500 rounded-md flex flex-col justify-center" x-text="item.label" @click="item.toggleSelected();" :class="item.selected ? 'selected' : ''"></span>
-        </template>
-      </div>
-      <div class="mt-10">
-        <button @click="startTraining()" x-bind:disabled="!readyToStart()" class="bg-blue-500 enabled:hover:bg-blue-700 text-white font-bold py-2 px-4 rounded disabled:bg-gray-500" x-text="playSoundButtonText">!!!!</button>
-        <br/>
-        <span x-show="!readyToStart()">(select at least two birds to start!)</span>
-        <br/>
-      </div>
-      <div x-show="showAnswerSelections" class="mt-10">
-        Pick the bird you think makes this sound:
-        <div class="flex justify-center space-x-4 items-stretch">
-          <template x-for="item in birdsToTrainWith" :key="item.label">
-            <span class="available-sound border-solid border-4 border-white rounded-md flex flex-col justify-center" x-text="item.label" @click="makeChoice(item)" :class="[item.markAsIncorrectAnswer ? 'incorrect-answer' : '',item.markAsCorrectAnswer ? 'correct-answer' : '']" ></span>
-          </template>
-        </div>
-        <div class="min-h-15">
-          <div class="choice-feedback choice-feedback-right" x-show="correctChoice === true">Correct!</div>
-          <div class="choice-feedback choice-feedback-wrong" x-show="correctChoice === false">Whoops!</div>
-        </div>
-        <div class="flex justify-center">
-          <table class="table-auto">
-            <thead>
-              <tr>
-                <th class="p-2 text-right">Your stats so far ...</th>
-                <th class="px-2">Correct</th>
-                <th class="px-2">Incorrect</th>
-              </tr>
-            </thead>
-            <tbody>
-              <template x-for="statLine in statistics.birdStatistics" :key="statLine.label">
-                <tr>
-                  <td class="p-2 text-right" x-text="statLine.label"></td>
-                  <td x-text="statLine.correct"></td>
-                  <td x-text="statLine.incorrect"></td>
-                </tr>
-              </template>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-    <script>
+    <div class="app" x-data="pageModel" x-cloak @keydown.window="onKey($event)">
 
-    </script>
-    <script src="scripts/jquery-3.3.1.min.js"></script>
-    <script src="scripts/howler.js"></script>
-    <script src="scripts/birdcalltrainer.js"></script>
+      <header class="site-header">
+        <h1>Bird Call Trainer</h1>
+        <p>Learn to tell New Zealand night calls apart, ready for your next kiwi call count.</p>
+      </header>
+
+      <main class="card">
+
+        <!-- ============ SETUP ============ -->
+        <section x-show="screen === 'setup'" aria-labelledby="setup-heading">
+          <h2 id="setup-heading">Which calls do you want to learn?</h2>
+          <p class="muted">Pick at least two. You'll hear one at a time and guess which bird it is.</p>
+
+          <div class="chips" role="group" aria-label="Birds to include">
+            <template x-for="bird in birds" :key="bird.label">
+              <button type="button" class="chip" :class="bird.selected && 'is-on'" :aria-pressed="bird.selected.toString()" @click="toggleBird(bird)">
+                <span class="chip-check" aria-hidden="true" x-text="bird.selected ? '✓' : ''"></span>
+                <span x-text="bird.label"></span>
+                <span class="chip-count" x-text="bird.sounds.length + ' recordings'"></span>
+              </button>
+            </template>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-block" :disabled="!canStart" @click="startQuiz()">
+            Start listening
+          </button>
+          <p class="hint" x-show="!canStart">Select at least two birds to start.</p>
+        </section>
+
+        <!-- ============ QUIZ ============ -->
+        <section x-show="screen === 'quiz'" aria-label="Quiz">
+          <div class="round-bar">
+            <span class="muted" x-text="'Birds in this round: ' + roundBirds.length"></span>
+            <button type="button" class="link-btn" @click="backToSetup()">Change birds</button>
+          </div>
+
+          <!-- player -->
+          <div class="player">
+            <button type="button" class="play-btn"
+                    :class="{ 'is-playing': isPlaying, 'is-loading': isLoading }"
+                    :aria-label="playLabel"
+                    @click="togglePlayback()">
+              <span class="spinner" x-show="isLoading" aria-hidden="true"></span>
+              <svg x-show="!isLoading && !isPlaying" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+              <svg x-show="isPlaying" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+            </button>
+            <p class="player-status" aria-live="polite" x-text="playLabel"></p>
+            <p class="error" x-show="currentSound && currentSound.status === 'error'">
+              Couldn't load this recording.
+              <button type="button" class="link-btn" @click="nextCall()">Skip to another call</button>
+            </p>
+          </div>
+
+          <!-- answers -->
+          <h2 class="question" x-text="phase === 'answered' ? 'Answer' : 'Which bird is this?'"></h2>
+          <div class="answers">
+            <template x-for="(bird, i) in roundBirds" :key="bird.label">
+              <button type="button" class="answer" :class="answerClass(bird)" :disabled="phase !== 'listening'" @click="answer(bird)">
+                <kbd x-text="i + 1"></kbd>
+                <span class="answer-label" x-text="bird.label"></span>
+                <span class="answer-mark" aria-hidden="true" x-text="answerMark(bird)"></span>
+              </button>
+            </template>
+          </div>
+
+          <!-- feedback -->
+          <div class="feedback" x-show="phase === 'answered'" aria-live="polite">
+            <template x-if="phase === 'answered'">
+              <div>
+                <p class="feedback-title" :class="wasCorrect ? 'good' : 'bad'" x-text="wasCorrect ? 'Correct!' : 'Not quite.'"></p>
+                <p>
+                  That was <strong x-text="currentBird.label"></strong><span x-show="currentSound.label !== currentBird.label" x-text="' (' + currentSound.label + ')'"></span>.
+                  <span x-show="!wasCorrect">Play it again and listen for the difference.</span>
+                </p>
+                <p class="credit">
+                  Recording by <a :href="currentSound.attribution.link" target="_blank" rel="noopener" x-text="currentSound.attribution.name"></a>
+                  on iNaturalist ·
+                  <a :href="currentSound.attribution.licenseUrl" target="_blank" rel="noopener" x-text="currentSound.licence"></a> · edited
+                </p>
+              </div>
+            </template>
+            <button type="button" class="btn btn-primary btn-block" @click="nextCall()">Next call →</button>
+          </div>
+
+          <p class="hint shortcuts">
+            Shortcuts: <kbd>Space</kbd> <span x-text="phase === 'answered' ? 'next call' : 'play / stop'"></span>
+            · <kbd>1</kbd>–<kbd x-text="roundBirds.length"></kbd> answer
+          </p>
+        </section>
+
+        <!-- ============ STATS ============ -->
+        <section class="stats" x-show="totalAttempts > 0" aria-labelledby="stats-heading">
+          <div class="stats-head">
+            <h2 id="stats-heading">Your progress</h2>
+            <button type="button" class="link-btn" @click="resetStats()">Reset</button>
+          </div>
+          <p class="stats-summary">
+            <strong x-text="totalCorrect + ' / ' + totalAttempts"></strong> correct
+            (<span x-text="percent(totalCorrect, totalAttempts)"></span>%)
+            <span x-show="streak > 1" x-text="' · 🔥 ' + streak + ' in a row'"></span>
+          </p>
+          <ul class="stat-list">
+            <template x-for="row in statRows" :key="row.label">
+              <li>
+                <div class="stat-line">
+                  <span x-text="row.label"></span>
+                  <span class="muted" x-text="row.correct + ' / ' + (row.correct + row.incorrect) + ' · ' + percent(row.correct, row.correct + row.incorrect) + '%'"></span>
+                </div>
+                <div class="bar" role="presentation"><div class="bar-fill" :style="'width:' + percent(row.correct, row.correct + row.incorrect) + '%'"></div></div>
+              </li>
+            </template>
+          </ul>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <details>
+          <summary>About these recordings</summary>
+          <p>All recordings come from <a href="https://inaturalist.nz" target="_blank" rel="noopener">iNaturalist NZ</a> and have been edited (trimmed or amplified) for this trainer. Thank you to the recordists:</p>
+          <template x-for="bird in birds" :key="bird.label">
+            <div>
+              <h3 x-text="bird.label"></h3>
+              <ul>
+                <template x-for="sound in bird.sounds" :key="sound.file">
+                  <li>
+                    <span x-show="sound.label !== bird.label" x-text="sound.label + ': '"></span>
+                    <a :href="sound.attribution.link" target="_blank" rel="noopener" x-text="sound.attribution.name"></a>,
+                    <a :href="sound.attribution.licenseUrl" target="_blank" rel="noopener" x-text="sound.licence"></a>
+                  </li>
+                </template>
+              </ul>
+            </div>
+          </template>
+        </details>
+        <p><a href="https://github.com/kelvinperrie/birdcalltrainer" target="_blank" rel="noopener">Source on GitHub</a></p>
+      </footer>
+    </div>
   </body>
 </html>
